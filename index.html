@@ -74,6 +74,7 @@
     const codes = {
       height: "8302-2",
       panel: "85354-9",
+      sandboxPanel: "55284-4",
       systolic: "8480-6",
       diastolic: "8462-4",
       hdl: "2085-9",
@@ -124,7 +125,7 @@
         const observations = await searchObservations(client);
         showResults(observations);
         byId("results-status").textContent = observations.length
-          ? "Recent results loaded."
+          ? ""
           : "This sandbox patient has no matching observations.";
         byId("results").hidden = false;
       } catch {
@@ -133,10 +134,11 @@
       }
     }
 
-    // Requests all pages of Observation matches for the SMART patient id and the six LOINC codes.
+    // Searches Observation for the SMART patient and the LOINC codes behind the four displayed rows.
     async function searchObservations(client) {
       if (!client.patient.id) throw new Error("Missing SMART patient context");
-      const code = Object.values(codes).map((value) => loinc + "|" + value).join(",");
+      // Code-only search also finds matching sandbox records that omit Coding.system.
+      const code = Object.values(codes).join(",");
       const query = new URLSearchParams({ patient: client.patient.id, code });
       const resources = await client.request("Observation?" + query, { pageLimit: 0, flat: true });
       return resources.filter((resource) =>
@@ -147,7 +149,9 @@
 
     // Reads code.coding to match a result or blood pressure component by its LOINC code.
     function hasCode(resource, code) {
-      return resource.code?.coding?.some((coding) => coding.system === loinc && coding.code === code);
+      return resource.code?.coding?.some((coding) =>
+        coding.code === code && (!coding.system || coding.system === loinc || coding.system === "https://loinc.org")
+      );
     }
 
     // Reads effectiveDateTime, then issued, to choose and date the result the student sees.
@@ -174,12 +178,13 @@
     function quantity(resource) {
       const value = resource?.valueQuantity;
       if (!Number.isFinite(value?.value)) return null;
-      return { value: value.value, unit: value.unit || value.code || "" };
+      const unit = value.unit || value.code || "";
+      return { value: value.value, unit: unit === "mm[Hg]" ? "mmHg" : unit };
     }
 
-    // Uses the panel’s component values when available, or the latest standalone readings otherwise.
+    // Reads systolic and diastolic from the preferred panel, then the sandbox panel, then standalone readings.
     function bloodPressure(observations) {
-      const panel = latest(observations, codes.panel);
+      const panel = latest(observations, codes.panel) || latest(observations, codes.sandboxPanel);
       const systolic = panel || latest(observations, codes.systolic);
       const diastolic = panel || latest(observations, codes.diastolic);
       const high = quantity(panel ? panel.component?.find((part) => hasCode(part, codes.systolic)) : systolic);
