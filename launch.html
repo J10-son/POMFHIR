@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sign in | SMART Patient App</title>
+  <title>Sign in | My Medication Record</title>
   <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
 </head>
 <body>
@@ -30,12 +30,17 @@
       + "/fhir";
 
     // authorize() redirects the browser. Code after it does not run
-    // unless the sandbox cannot be reached.
+    // unless the sandbox cannot be reached. The app supplies the client ID,
+    // issuer, redirect page, and scopes. FHIR Client JS handles discovery,
+    // request state, the redirect, and the token exchange completed by ready().
     FHIR.oauth2.authorize({
       // Public client. The sandbox does not require a registered secret.
       clientId: "my_web_app",
-      // launch/patient asks the sandbox to pick the patient during sign-in.
-      scope: "launch/patient openid fhirUser patient/Patient.read patient/AllergyIntolerance.read patient/Condition.read patient/MedicationRequest.read patient/Immunization.read patient/Observation.read",
+      // launch/patient asks the sandbox to select the patient. openid and fhirUser
+      // request identity. The three patient read scopes cover the record and its
+      // prescriptions and allergies. Linked Medication resources are requested
+      // through the prescription search when the server permits them.
+      scope: "launch/patient openid fhirUser patient/Patient.read patient/MedicationRequest.read patient/AllergyIntolerance.read",
       // Must be this app's index.html. fhir-client turns the relative URL
       // into the full GitHub Pages URL before sending it.
       redirectUri: "index.html",
