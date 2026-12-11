@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>My patient record | SMART Patient App</title>
+  <title>My Medication Record</title>
   <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <style>
@@ -21,6 +21,11 @@
     .row + .row { border-top: 1px solid #dbe4eb; }
     dt { flex: 0 0 9rem; font-weight: 650; }
     dd { flex: 1 1 10rem; margin: 0; min-width: 0; }
+    label { display: block; font-weight: 650; margin-top: .75rem; }
+    input { box-sizing: border-box; width: 100%; padding: .4rem; font: inherit; }
+    textarea { padding: .4rem; }
+    form button { margin: .75rem .35rem 0 0; }
+    li button { margin: .35rem .35rem 0 0; }
     #medications { list-style: none; padding: 0; }
     #medications > li { padding: .625rem 0; }
     #medications > li + li { border-top: 1px solid #dbe4eb; }
@@ -39,264 +44,425 @@
 </head>
 <body>
   <main>
-    <h1>My patient record</h1>
-    <p id="loading" role="status">Connecting to your patient record…</p>
-
-    <section id="signed-out" class="card" aria-label="Sign-in options" hidden>
-      <p>Sign in as the patient. This app builds an International Patient Summary from your sandbox record, then a SMART Health Link you can scan.</p>
-      <ul>
-        <li><a href="./launch.html">Sign in</a></li>
-        <li><a href="./health.html">Health check</a></li>
-      </ul>
-    </section>
-
+    <h1>My Medication Record</h1>
+    <p>Review your medications and allergies before discussing them with your healthcare team. Your entries do not change your prescriptions or official healthcare record.</p>
+    <p id="status" role="status">Connecting to your record…</p>
+    <nav id="signed-out" class="card" aria-label="Sign-in options" hidden>
+      <p><a href="./launch.html">Sign in with the SMART sandbox</a></p>
+      <a href="./health.html">Health check</a>
+    </nav>
     <div id="record" hidden>
       <section class="card" aria-labelledby="patient-heading">
-        <h2 id="patient-heading">Patient identity</h2>
+        <h2 id="patient-heading">Patient information</h2>
         <dl>
           <div class="row"><dt>Name</dt><dd id="patient-name"></dd></div>
-          <div class="row"><dt>Gender</dt><dd id="patient-gender"></dd></div>
-          <div class="row"><dt>Birth date</dt><dd id="patient-birth"></dd></div>
-          <div class="row"><dt>Age</dt><dd id="patient-age"></dd></div>
+          <div class="row"><dt>Date of birth</dt><dd id="patient-birth"></dd></div>
         </dl>
       </section>
-
-      <section class="card" aria-labelledby="recent-heading">
-        <h2 id="recent-heading">Recent results</h2>
-        <p id="results-status" role="status" hidden></p>
-        <dl id="recent-results">
-          <div class="row"><dt>Height</dt><dd id="height"></dd></div>
-          <div class="row"><dt>Blood pressure</dt><dd id="blood-pressure"></dd></div>
-          <div class="row"><dt>HDL</dt><dd id="hdl"></dd></div>
-          <div class="row"><dt>LDL</dt><dd id="ldl"></dd></div>
-        </dl>
-      </section>
-
       <section class="card" aria-labelledby="medications-heading">
-        <h2 id="medications-heading">Medications</h2>
-        <p id="medications-status" role="status" hidden></p>
+        <h2 id="medications-heading">My prescribed medications</h2>
+        <p>Prescriptions come from your healthcare record. Use your notes to describe what you take differently, side effects, or questions.</p>
+        <p id="med-status" role="status">Loading prescriptions…</p>
         <ul id="medications"></ul>
       </section>
-
-      <section class="card" aria-labelledby="problems-heading">
-        <h2 id="problems-heading">Problems</h2>
-        <ul id="problems"></ul>
-      </section>
       <section class="card" aria-labelledby="allergies-heading">
-        <h2 id="allergies-heading">Allergies</h2>
-        <ul id="allergies"></ul>
+        <h2 id="allergies-heading">My allergies</h2>
+        <h3>Documented in your healthcare record</h3>
+        <p id="allergy-status" role="status">Loading allergies…</p>
+        <ul id="documented-allergies"></ul>
+        <h3>Allergies I report</h3>
+        <p id="allergy-feedback" role="status"></p>
+        <ul id="reported-allergies"></ul>
+        <form id="allergy-form">
+          <label for="substance">Medication or substance</label>
+          <input id="substance" required maxlength="200">
+          <label for="reaction">Experienced reaction</label>
+          <input id="reaction" required maxlength="500">
+          <button id="save-allergy" type="submit">Add allergy</button>
+          <button id="cancel-edit" type="button" hidden>Cancel edit</button>
+        </form>
       </section>
-      <section class="card" aria-labelledby="immunizations-heading">
-        <h2 id="immunizations-heading">Immunizations</h2>
-        <ul id="immunizations"></ul>
+      <section class="card" aria-labelledby="notes-heading">
+        <h2 id="notes-heading"><label for="general-notes">Additional medications and notes</label></h2>
+        <p id="notes-help">Include over-the-counter medications, supplements, vitamins, prescriptions missing from the list, or other questions for your care team.</p>
+        <textarea id="general-notes" aria-describedby="notes-help"></textarea>
       </section>
-      <section class="card" aria-labelledby="results-heading">
-        <h2 id="results-heading">All results</h2>
-        <ul id="results"></ul>
-      </section>
-
       <section class="card" aria-labelledby="share-heading">
-        <h2 id="share-heading">SMART Health Link</h2>
-        <p class="muted">Creates a SMART Health Link and hosts the encrypted summary on the public SHL demo server so you can scan right away.</p>
-        <p><button id="share" type="button">Create health link</button></p>
-        <p id="share-status" class="muted" role="status"></p>
-        <textarea id="share-link" aria-label="SMART Health Link" hidden readonly></textarea>
-        <p id="qr" aria-label="QR code for the SMART Health Link"></p>
+        <h2 id="share-heading">Share my medication record</h2>
+        <p>This demo sends an encrypted copy to a public demonstration server. Use synthetic sandbox data only. Anyone with the link or QR code can open the copy.</p>
+        <button id="share" type="button" disabled>Create QR code and link</button>
+        <p id="share-status" role="status"></p>
+        <textarea id="share-link" aria-label="Link to the shared medication record" hidden readonly></textarea>
+        <div id="qr" role="img" aria-label="QR code for the shared medication record"></div>
       </section>
-
-      <p><a href="./" id="sign-out">Sign out</a></p>
+      <p><a id="sign-out" href="./">Sign out</a></p>
     </div>
-
-    <p id="error" class="error" role="alert" hidden></p>
   </main>
   <script>
-    var params = new URLSearchParams(location.search);
-    var cameBackFromAuth = params.has("code") || params.has("error") || params.has("state");
-    var summary = null;
-    var signedIn = false;
-    document.getElementById("share").disabled = true;
-
-    FHIR.oauth2.ready()
-      .then(loadSummary)
-      .catch(function () {
-        document.getElementById("signed-out").hidden = false;
-        if (cameBackFromAuth || signedIn) showError();
-      })
-      .finally(function () {
-        document.getElementById("loading").hidden = true;
-      });
-
-    document.getElementById("sign-out").addEventListener("click", function (event) {
-      event.preventDefault();
-      sessionStorage.clear();
-      location.href = "./";
-    });
-
-    document.getElementById("share").addEventListener("click", function () {
-      createHealthLink(summary).catch(function (error) {
-        document.getElementById("share-status").textContent = error.message || String(error);
-      });
-    });
-
-    const codes = {
-      height: "8302-2", panel: "85354-9", sandboxPanel: "55284-4",
-      systolic: "8480-6", diastolic: "8462-4", hdl: "2085-9", ldl: "13457-7"
-    };
-    const loincSystem = "http://loinc.org";
-    const missing = "Not recorded";
-
-    // Finds the page element where the student sees the corresponding value or status.
     const byId = (id) => document.getElementById(id);
+    const callback = new URLSearchParams(location.search);
+    const returning = ["code", "state", "error"].some((key) => callback.has(key));
+    const medicationNotes = new Map();
+    const reportedAllergies = [];
+    let editingAllergy = null;
+    let record;
 
-    // Reads the authorized Patient, then loads the upstream summary sections for that patient.
-    async function loadSummary(client) {
-      signedIn = true;
-      const patientId = client.patient.id;
-      if (!patientId) throw new Error("Missing patient context");
-      const patient = await client.patient.read();
-      byId("patient-name").textContent = formatName(patient);
-      byId("patient-gender").textContent = patient.gender || missing;
-      byId("patient-birth").textContent = formatDate(patient.birthDate) || missing;
-      byId("patient-age").textContent = formatAge(patient.birthDate);
-      byId("record").hidden = false;
-      byId("loading").textContent = "Loading your record sections…";
+    // FHIR Client JS completes authorization and attaches the access token to client requests.
+    // The app reads only the patient selected by SMART and queries that patient's records.
+    FHIR.oauth2.ready().then(loadRecord, () => {
+      byId("signed-out").hidden = false;
+      byId("status").textContent = returning ? "Sign-in could not be completed. Please try again." : "";
+    });
 
-      const services = [
-        ["problems", "Condition", (item) => codeText(item.code)],
-        ["allergies", "AllergyIntolerance", (item) => codeText(item.code)],
-        ["immunizations", "Immunization", (item) => codeText(item.vaccineCode)],
-        ["results", "Observation", resultLine]
-      ];
-      const data = { patient };
-      let complete = true;
-      await Promise.all([
-        ...services.map(async ([id, type, label]) => {
-          try {
-            data[id] = await search(client, type, patientId);
-            fillList(id, data[id], label);
-            if (id === "results") {
-              const recent = data.results.filter((item) => Object.values(codes).some((code) => hasCode(item, code)));
-              showResults(recent);
-              if (!recent.length) {
-                byId("results-status").textContent = "This sandbox patient has no matching observations.";
-                byId("results-status").hidden = false;
-              }
-            }
-          } catch {
-            complete = false;
-            fillList(id, [], label);
-            byId(id).firstElementChild.textContent = "This section could not be loaded.";
-            if (id === "results") {
-              byId("recent-results").hidden = true;
-              byId("results-status").textContent = "Recent results could not be loaded.";
-              byId("results-status").hidden = false;
-            }
-          }
-        }),
-        loadMedications(client, patientId).then(({ requests, included }) => {
-          data.medications = requests;
-          showMedications(requests, included);
-        }).catch(() => {
-          complete = false;
-          byId("medications-status").textContent = "Medications could not be loaded.";
-          byId("medications-status").hidden = false;
-        })
-      ]);
+    byId("sign-out").addEventListener("click", () => sessionStorage.clear());
+    byId("allergy-form").addEventListener("submit", saveReportedAllergy);
+    byId("cancel-edit").addEventListener("click", resetAllergyForm);
+    byId("share").addEventListener("click", shareRecord);
 
-      if (complete) {
-        summary = data;
-        byId("share").disabled = false;
-      } else {
-        byId("share-status").textContent = "A health link is unavailable because part of the record could not be loaded.";
+    // Reads patient identity and loads prescriptions and allergies independently.
+    async function loadRecord(client) {
+      try {
+        const patientId = client.patient.id;
+        if (!patientId) throw new Error("No SMART patient selected");
+        const patient = await client.patient.read();
+        const names = (patient.name || []).filter(Boolean);
+        const name = names.find((item) => item.use === "official") || names[0];
+        byId("patient-name").textContent = name?.text ||
+          [...(name?.given || []), name?.family].filter(Boolean).join(" ") || "Not recorded";
+        byId("patient-birth").textContent = patient.birthDate || "Not recorded";
+        byId("record").hidden = false;
+        byId("status").textContent = "";
+
+        const [prescriptions, allergies] = await Promise.allSettled([
+          readPrescriptions(client, patientId),
+          readResources(client, "AllergyIntolerance", { patient: patientId })
+        ]);
+        if (prescriptions.status === "fulfilled") {
+          renderPrescriptions(prescriptions.value.requests, prescriptions.value.medications);
+        } else {
+          byId("med-status").textContent = "Prescriptions could not be loaded.";
+        }
+        if (allergies.status === "fulfilled") {
+          renderDocumentedAllergies(allergies.value);
+        } else {
+          byId("allergy-status").textContent = "Documented allergies could not be loaded.";
+        }
+        if (prescriptions.status === "fulfilled" && allergies.status === "fulfilled") {
+          record = { patient, ...prescriptions.value, allergies: allergies.value, serverUrl: client.state.serverUrl };
+          byId("share").disabled = false;
+        } else {
+          byId("share-status").textContent = "Sharing is unavailable because part of the healthcare record could not be loaded.";
+        }
+      } catch {
+        byId("status").textContent = "Your record could not be opened. Please try signing in again.";
+        byId("signed-out").hidden = false;
       }
     }
 
-    // Requests only the signed-in patient's resources and reads the entries for each summary list.
-    async function search(client, type, patientId) {
-      const query = new URLSearchParams({ patient: patientId, _count: "20" });
-      const options = type === "Observation" ? { flat: true, pageLimit: 0 } : { flat: true };
-      return client.request(type + "?" + query, options);
+    // Sends a read-only FHIR search and follows pages using the authorized SMART client.
+    function readResources(client, type, parameters) {
+      return client.request(type + "?" + new URLSearchParams(parameters), { flat: true, pageLimit: 0 });
     }
 
-    // Requests the patient's MedicationRequest records and asks for referenced Medication resources.
-    // If the server rejects _include, prescriptions can still show their inline names or reference displays.
-    async function loadMedications(client, patientId) {
-      const query = new URLSearchParams({
-        patient: patientId,
-        _include: "MedicationRequest:medication"
-      });
-      const options = { flat: true, pageLimit: 0 };
+    // Reads MedicationRequest resources and asks the server to include referenced Medication resources.
+    // If includes are rejected, inline names, contained Medication, and reference displays still work.
+    async function readPrescriptions(client, patientId) {
+      const parameters = { patient: patientId };
       let resources;
       try {
-        resources = await client.request("MedicationRequest?" + query, options);
+        const pages = await client.request("MedicationRequest?" + new URLSearchParams({
+          ...parameters, _include: "MedicationRequest:medication"
+        }), { pageLimit: 0 });
+        resources = (Array.isArray(pages) ? pages : [pages]).flatMap((page) => page.entry || []);
       } catch {
-        query.delete("_include");
-        resources = await client.request("MedicationRequest?" + query, options);
+        const requests = await readResources(client, "MedicationRequest", parameters);
+        return { requests, medications: [] };
       }
-      const requests = resources.filter((resource) => resource.resourceType === "MedicationRequest");
-      const included = new Map(resources
-        .filter((resource) => resource.resourceType === "Medication")
-        .map((resource) => [resource.id, resource]));
-      return { requests, included };
+      return {
+        requests: resources.map((entry) => entry.resource).filter((resource) => resource?.resourceType === "MedicationRequest"),
+        medications: resources.filter((entry) => entry.resource?.resourceType === "Medication")
+      };
     }
 
-    // Reads medication names, directions, status, and authored dates to show one row per prescription.
-    function showMedications(requests, included) {
-      if (!requests.length) {
-        byId("medications-status").textContent = "No medications recorded for this patient.";
-        byId("medications-status").hidden = false;
-        return;
-      }
+    // Finds a readable name from a FHIR CodeableConcept.
+    function label(concept) {
+      return concept?.text || concept?.coding?.find((coding) => coding.display)?.display || "";
+    }
 
-      const ordered = [...requests].sort((a, b) =>
-        (b.authoredOn || "").localeCompare(a.authoredOn || ""));
-      for (const request of ordered) {
+    // Resolves the relative or absolute Medication reference against the included entries.
+    function linkedMedication(request, medications) {
+      const reference = request.medicationReference?.reference;
+      if (!reference) return;
+      if (reference.startsWith("#")) {
+        return request.contained?.find((resource) => resource.resourceType === "Medication" && "#" + resource.id === reference);
+      }
+      return medications.find((entry) => reference === entry.fullUrl ||
+        (!reference.includes("://") && reference === "Medication/" + entry.resource.id))?.resource;
+    }
+
+    // Reads the recorded medication name and directions without interpreting or changing the order.
+    function medicationName(request, medications) {
+      return label(request.medicationCodeableConcept) || label(linkedMedication(request, medications)?.code)
+        || request.medicationReference?.display || "Medication name not recorded";
+    }
+
+    function directions(request) {
+      return (request.dosageInstruction || []).map((item) => item.text || item.patientInstruction).filter(Boolean);
+    }
+
+    // Adds prescription rows and keeps patient-entered notes in memory by prescription.
+    function renderPrescriptions(requests, medications) {
+      byId("med-status").textContent = requests.length ? "" : "No prescriptions recorded.";
+      const sorted = [...requests].sort((a, b) => (b.authoredOn || "").localeCompare(a.authoredOn || ""));
+      sorted.forEach((request, index) => {
         const row = document.createElement("li");
-        const name = document.createElement("strong");
-        name.textContent = medicationName(request, included);
-        row.append(name);
-        for (const instruction of request.dosageInstruction || []) {
-          const directions = instruction.patientInstruction || instruction.text;
-          if (directions) appendDetail(row, directions);
-        }
-        if (request.status) appendDetail(row, "Status: " + request.status.replace(/-/g, " "));
-        if (request.authoredOn) appendDetail(row, "Prescribed " + formatDate(request.authoredOn));
+        const name = medicationName(request, medications);
+        addText(row, "strong", name);
+        for (const direction of directions(request)) addText(row, "div", direction);
+        if (request.status) addText(row, "div", "Prescription status: " + request.status);
+        if (request.authoredOn) addText(row, "div", "Prescribed: " + request.authoredOn.split("T")[0]);
+
+        const inputId = "medication-note-" + index;
+        const noteLabel = addText(row, "label", "My medication notes");
+        noteLabel.htmlFor = inputId;
+        const note = document.createElement("textarea");
+        note.id = inputId;
+        note.setAttribute("aria-label", "My medication notes for " + name);
+        note.addEventListener("input", () => medicationNotes.set(request, note.value));
+        row.append(note);
         byId("medications").append(row);
-      }
-    }
-
-    // Adds the supplied directions, status, or date on a new line below the medication name.
-    function appendDetail(row, text) {
-      const detail = document.createElement("span");
-      detail.className = "detail";
-      detail.textContent = text;
-      row.append(detail);
-    }
-
-    function fillList(id, items, label) {
-      var list = document.getElementById(id);
-      list.textContent = "";
-      if (!items.length) {
-        var empty = document.createElement("li");
-        empty.textContent = "None recorded";
-        list.appendChild(empty);
-        return;
-      }
-      items.forEach(function (item) {
-        var li = document.createElement("li");
-        li.textContent = label(item) || "Unnamed";
-        list.appendChild(li);
       });
     }
 
-    // SMART Health Link: encrypt the IPS, host it on the public SHL demo API,
-    // then put that short manifest URL in the link. Spec:
-    // https://hl7.org/fhir/uv/smart-health-cards-and-links/links-specification.html
-    async function createHealthLink(data) {
+    // Reads the recorded substance and reaction manifestations without changing the FHIR allergy.
+    function allergyText(allergy) {
+      const name = label(allergy.code) || "Allergen not recorded";
+      const reactions = (allergy.reaction || []).flatMap((reaction) => (reaction.manifestation || []).map(label)).filter(Boolean);
+      return reactions.length ? name + " — " + reactions.join(", ") : name;
+    }
+
+    function renderDocumentedAllergies(allergies) {
+      byId("allergy-status").textContent = allergies.length ? "" : "No documented allergies found.";
+      for (const allergy of allergies) addText(byId("documented-allergies"), "li", allergyText(allergy));
+    }
+
+    // Adds or edits a patient report in memory. Both fields are required.
+    function saveReportedAllergy(event) {
+      event.preventDefault();
+      const substance = byId("substance").value.trim();
+      const reaction = byId("reaction").value.trim();
+      if (!substance || !reaction) {
+        byId("allergy-feedback").textContent = "Enter both a medication or substance and the experienced reaction.";
+        return;
+      }
+      const report = { substance, reaction };
+      const feedback = editingAllergy === null ? "Allergy added." : "Allergy updated.";
+      if (editingAllergy === null) reportedAllergies.push(report);
+      else reportedAllergies[editingAllergy] = report;
+      resetAllergyForm();
+      renderReportedAllergies();
+      byId("allergy-feedback").textContent = feedback;
+    }
+
+    // Renders the patient reports and keeps editing and removal separate from the FHIR record.
+    function renderReportedAllergies() {
+      const list = byId("reported-allergies");
+      list.replaceChildren();
+      reportedAllergies.forEach((report, index) => {
+        const row = addText(list, "li", report.substance + " — " + report.reaction);
+        const edit = addText(row, "button", "Edit");
+        const remove = addText(row, "button", "Remove");
+        edit.setAttribute("aria-label", "Edit allergy: " + report.substance);
+        remove.setAttribute("aria-label", "Remove allergy: " + report.substance);
+        edit.addEventListener("click", () => {
+          editingAllergy = index;
+          byId("substance").value = report.substance;
+          byId("reaction").value = report.reaction;
+          byId("save-allergy").textContent = "Save allergy";
+          byId("cancel-edit").hidden = false;
+          byId("substance").focus();
+        });
+        remove.addEventListener("click", () => {
+          reportedAllergies.splice(index, 1);
+          resetAllergyForm();
+          renderReportedAllergies();
+          byId("allergy-feedback").textContent = "Allergy removed.";
+          byId("substance").focus();
+        });
+      });
+    }
+
+    // Resets the report form to add mode after a save, cancel, or removal.
+    function resetAllergyForm() {
+      editingAllergy = null;
+      byId("allergy-form").reset();
+      byId("save-allergy").textContent = "Add allergy";
+      byId("cancel-edit").hidden = true;
+    }
+
+    // Uses textContent so server text and patient text cannot become HTML on the page.
+    function addText(parent, tag, text) {
+      const child = document.createElement(tag);
+      child.textContent = text;
+      parent.append(child);
+      return child;
+    }
+
+    // Takes a fresh snapshot at click time, then encrypts and uploads the document.
+    async function shareRecord() {
+      const button = byId("share");
+      button.disabled = true;
+      byId("share-link").hidden = true;
+      byId("share-link").value = "";
+      byId("qr").style.display = "none";
+      try {
+        const bundle = buildDocument(record, medicationNotes, reportedAllergies, byId("general-notes").value);
+        await createHealthLink(bundle);
+      } catch {
+        byId("share-link").hidden = true;
+        byId("qr").style.display = "none";
+        byId("share-status").textContent = "The share link could not be created. Please try again.";
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    // Assembles a FHIR R4 document. Every local entry receives a resolvable UUID URL.
+    // The source resources are copied so the original clinical information stays read-only.
+    function buildDocument(data, notes, reports, generalNotes) {
+      const now = new Date().toISOString();
+      const addEntry = (resource) => ({ fullUrl: "urn:uuid:" + crypto.randomUUID(), resource: structuredClone(resource) });
+      const ref = (entry) => ({ reference: entry.fullUrl });
+      const patient = addEntry(data.patient);
+      const prescriptions = data.requests.map(addEntry);
+      const medications = data.medications.map((entry) => addEntry(entry.resource));
+      const allergies = data.allergies.map(addEntry);
+      const originals = [patient, ...prescriptions, ...medications, ...allergies];
+      const sourceUrls = new Map();
+      const fhirBase = data.serverUrl.replace(/\/$/, "");
+      for (const entry of originals) {
+        const { resourceType, id } = entry.resource;
+        if (!id) continue;
+        const key = resourceType + "/" + id;
+        sourceUrls.set(key, entry.fullUrl);
+        sourceUrls.set(fhirBase + "/" + key, entry.fullUrl);
+      }
+      data.medications.forEach((entry, index) => {
+        if (entry.fullUrl) sourceUrls.set(entry.fullUrl, medications[index].fullUrl);
+      });
+      for (const entry of originals) rewriteReferences(entry.resource, sourceUrls, fhirBase);
+
+      const annotationEntries = [];
+      const annotationLines = [];
+      data.requests.forEach((request, index) => {
+        const note = notes.get(request)?.trim();
+        if (!note) return;
+        const original = prescriptions[index].resource;
+        const name = medicationName(request, data.medications);
+        const contained = request.medicationReference?.reference?.startsWith("#");
+        const medication = original.medicationCodeableConcept
+          ? { medicationCodeableConcept: original.medicationCodeableConcept }
+          : contained
+            ? { medicationCodeableConcept: linkedMedication(request, data.medications)?.code || { text: name } }
+            : { medicationReference: original.medicationReference };
+        annotationEntries.push(addEntry({
+          resourceType: "MedicationStatement",
+          status: "unknown",
+          ...medication,
+          subject: ref(patient),
+          dateAsserted: now,
+          informationSource: ref(patient),
+          derivedFrom: [ref(prescriptions[index])],
+          note: [{ authorReference: ref(patient), text: note }]
+        }));
+        annotationLines.push(name + " — " + note);
+      });
+
+      const reportedEntries = reports.map((report) => addEntry({
+        resourceType: "AllergyIntolerance",
+        clinicalStatus: {
+          coding: [{ system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical", code: "active" }]
+        },
+        verificationStatus: {
+          coding: [{ system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification", code: "unconfirmed" }]
+        },
+        code: { text: report.substance },
+        patient: ref(patient),
+        asserter: ref(patient),
+        recordedDate: now,
+        reaction: [{ manifestation: [{ text: report.reaction }] }]
+      }));
+
+      const sections = [
+        documentSection("Prescribed medications from the healthcare record", prescriptions,
+          data.requests.map((request) => [
+            medicationName(request, data.medications),
+            ...directions(request),
+            request.status ? "Prescription status: " + request.status : "",
+            request.authoredOn ? "Prescribed: " + request.authoredOn.split("T")[0] : ""
+          ].filter(Boolean).join(" — "))),
+        documentSection("Documented allergies from the healthcare record", allergies, data.allergies.map(allergyText)),
+        documentSection("Patient-reported medication notes", annotationEntries, annotationLines),
+        documentSection("Patient-reported allergies (unconfirmed)", reportedEntries,
+          reports.map((report) => report.substance + " — " + report.reaction)),
+        documentSection("Additional medications and notes (patient-reported)", [], [generalNotes.trim()].filter(Boolean))
+      ];
+      const composition = addEntry({
+        resourceType: "Composition",
+        status: "final",
+        type: { text: "Medication review document" },
+        subject: ref(patient),
+        author: [ref(patient)],
+        date: now,
+        title: "My Medication Record",
+        section: sections
+      });
+      return {
+        resourceType: "Bundle",
+        identifier: { system: "urn:ietf:rfc:3986", value: composition.fullUrl },
+        type: "document",
+        timestamp: now,
+        entry: [composition, ...originals, ...annotationEntries, ...reportedEntries]
+      };
+    }
+
+    // Rewrites references to bundled entries. Contained references keep their #id.
+    // Related resources outside the document (e.g. prescribers) remain external references.
+    function rewriteReferences(node, sourceUrls, fhirBase) {
+      if (!node || typeof node !== "object") return;
+      if (typeof node.reference === "string") {
+        const reference = node.reference;
+        const unversioned = reference.replace(/\/_history\/[^/]+$/, "");
+        node.reference = sourceUrls.get(reference) || sourceUrls.get(unversioned)
+          || (/^[A-Z][A-Za-z]+\/[A-Za-z0-9.-]+(?:\/_history\/[A-Za-z0-9.-]+)?$/.test(reference)
+            ? fhirBase + "/" + reference : reference);
+      }
+      for (const value of Object.values(node)) rewriteReferences(value, sourceUrls, fhirBase);
+    }
+
+    // Creates a readable XHTML narrative and adds references for the section's structured entries.
+    function documentSection(title, entries, lines) {
+      const paragraphs = (lines.length ? lines : ["None recorded."]).map((line) =>
+        "<p>" + escapeXhtml(line).replace(/\r\n?|\n/g, "<br />") + "</p>").join("");
+      const section = {
+        title,
+        text: { status: "generated", div: '<div xmlns="http://www.w3.org/1999/xhtml">' + paragraphs + "</div>" }
+      };
+      if (entries.length) section.entry = entries.map((entry) => ({ reference: entry.fullUrl }));
+      return section;
+    }
+
+    // Escapes patient and server text before inserting it into a FHIR XHTML narrative.
+    function escapeXhtml(text) {
+      return text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "")
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    // Uses JOSE to encrypt the FHIR document locally and hosts only the ciphertext.
+    async function createHealthLink(bundle) {
       var status = document.getElementById("share-status");
-      status.textContent = "Encrypting the summary…";
+      status.textContent = "Encrypting the medication record…";
       var jose = await import("https://cdn.jsdelivr.net/npm/jose@4.15.5/+esm");
-      var bundle = ipsBundle(data);
       var keyBytes = crypto.getRandomValues(new Uint8Array(32));
       var key = base64url(keyBytes);
       var token = await new jose.CompactEncrypt(new TextEncoder().encode(JSON.stringify(bundle)))
@@ -324,7 +490,7 @@
       var payload = {
         url: "https://api.vaxx.link/api/shl/" + shl.id,
         key: key,
-        label: "International Patient Summary"
+        label: "My Medication Record"
       };
       var shlink = "shlink:/" + base64url(JSON.stringify(payload));
       var viewer = "https://viewer.tcpdev.org/shlink.html#" + shlink;
@@ -332,10 +498,11 @@
       var box = document.getElementById("share-link");
       box.hidden = false;
       box.value = viewer;
-      await drawQr(viewer);
+      drawQr(viewer);
       status.textContent = "Scan this code, or copy the link.";
     }
 
+    // Encodes the viewer URL as a QR code that opens the shared document.
     function drawQr(text) {
       var holder = document.getElementById("qr");
       holder.style.display = "block";
@@ -348,219 +515,14 @@
       });
     }
 
-    function ipsBundle(data) {
-      var patient = data.patient;
-      var entries = [entry(patient)];
-      var problems = data.problems.map(entry);
-      var allergies = data.allergies.map(entry);
-      var medications = data.medications.map(entry);
-      var immunizations = data.immunizations.map(entry);
-      var results = data.results.map(entry);
-      entries = entries.concat(problems, allergies, medications, immunizations, results);
-
-      var composition = {
-        resourceType: "Composition",
-        status: "final",
-        type: loinc("60591-5", "Patient summary Document"),
-        subject: { reference: "urn:uuid:" + patient.id },
-        date: new Date().toISOString(),
-        title: "International Patient Summary",
-        author: [{ display: "SMART Patient App" }],
-        section: [
-          section("Problems", "11450-4", problems),
-          section("Allergies and intolerances", "48765-2", allergies),
-          section("Medications", "10160-0", medications),
-          section("Immunizations", "11369-6", immunizations),
-          section("Results", "30954-2", results)
-        ]
-      };
-      entries.unshift(entry(composition));
-
-      return {
-        resourceType: "Bundle",
-        type: "document",
-        timestamp: new Date().toISOString(),
-        entry: entries
-      };
-    }
-
-    function entry(resource) {
-      if (!resource.id) resource.id = crypto.randomUUID();
-      return { fullUrl: "urn:uuid:" + resource.id, resource: resource };
-    }
-
-    function section(title, code, entries) {
-      var section = { title: title, code: loinc(code, title) };
-      if (entries.length) {
-        section.entry = entries.map(function (item) { return { reference: item.fullUrl }; });
-      } else {
-        section.emptyReason = { text: "No information available" };
-      }
-      return section;
-    }
-
-    function loinc(code, display) {
-      return { coding: [{ system: "http://loinc.org", code: code, display: display }] };
-    }
-
-    function codeText(codeable) {
-      if (!codeable) return "";
-      if (codeable.text) return codeable.text;
-      var coding = (codeable.coding || [])[0];
-      return (coding && (coding.display || coding.code)) || "";
-    }
-
-    // Reads the prescription's coded name or resolves its contained or included Medication name.
-    function medicationName(request, included) {
-      const reference = request.medicationReference?.reference || "";
-      const id = reference.match(/(?:^|\/)Medication\/([^/]+)(?:\/_history\/[^/]+)?$/)?.[1];
-      const medication = reference.startsWith("#")
-        ? request.contained?.find((item) => item.resourceType === "Medication" && item.id === reference.slice(1))
-        : included.get(id);
-      const concept = request.medicationCodeableConcept || medication?.code;
-      return concept?.text
-        || concept?.coding?.find((coding) => coding.display)?.display
-        || request.medicationReference?.display
-        || "Medication name not recorded";
-    }
-
-    // Reads code.coding to match a result or blood pressure component by its LOINC code.
-    function hasCode(resource, code) {
-      return resource.code?.coding?.some((coding) =>
-        coding.code === code && (!coding.system || coding.system === loincSystem || coding.system === "https://loinc.org")
-      );
-    }
-
-    // Reads effectiveDateTime, then issued, to choose and date the result the student sees.
-    function resultDate(observation) {
-      return observation?.effectiveDateTime || observation?.issued;
-    }
-
-    // Chooses the newest Observation for a code, putting records with no date after dated records.
-    function latest(observations, code) {
-      let newest;
-      for (const observation of observations) {
-        if (!hasCode(observation, code)) continue;
-        const candidateTime = Date.parse(resultDate(observation));
-        const newestTime = Date.parse(resultDate(newest));
-        if (!newest || (Number.isFinite(candidateTime) &&
-            (!Number.isFinite(newestTime) || candidateTime > newestTime))) {
-          newest = observation;
-        }
-      }
-      return newest;
-    }
-
-    // Reads valueQuantity.value and its unit; a missing number will display as “Not recorded.”
-    function quantity(resource) {
-      const value = resource?.valueQuantity;
-      if (!Number.isFinite(value?.value)) return null;
-      const unit = value.unit || value.code || "";
-      return { value: value.value, unit: unit === "mm[Hg]" ? "mmHg" : unit };
-    }
-
-    // Reads systolic and diastolic from the preferred panel, then the sandbox panel, then standalone readings.
-    function bloodPressure(observations) {
-      const panel = latest(observations, codes.panel) || latest(observations, codes.sandboxPanel);
-      const systolic = panel || latest(observations, codes.systolic);
-      const diastolic = panel || latest(observations, codes.diastolic);
-      const high = quantity(panel ? panel.component?.find((part) => hasCode(part, codes.systolic)) : systolic);
-      const low = quantity(panel ? panel.component?.find((part) => hasCode(part, codes.diastolic)) : diastolic);
-      const highDate = resultDate(systolic);
-      const lowDate = resultDate(diastolic);
-      const dates = !highDate || !lowDate || highDate === lowDate
-        ? formatDate(highDate || lowDate)
-        : "Systolic: " + formatDate(highDate) + " · Diastolic: " + formatDate(lowDate);
-      if (!high || !low) return { text: missing, date: dates };
-      const text = high.unit === low.unit
-        ? [high.value + "/" + low.value, high.unit].filter(Boolean).join(" ")
-        : [high.value, high.unit].filter(Boolean).join(" ") + " / " +
-          [low.value, low.unit].filter(Boolean).join(" ");
-      return { text, date: dates };
-    }
-
-    // Writes the four labeled rows from the latest matching Observations.
-    function showResults(observations) {
-      for (const id of ["height", "hdl", "ldl"]) {
-        const observation = latest(observations, codes[id]);
-        const measurement = quantity(observation);
-        const text = measurement ? [measurement.value, measurement.unit].join(" ").trim() : missing;
-        showResult(id, text, formatDate(resultDate(observation)));
-      }
-      const pressure = bloodPressure(observations);
-      showResult("blood-pressure", pressure.text, pressure.date);
-    }
-
-    // Places the number and unit together, with the recorded date below when present.
-    function showResult(id, text, date) {
-      const row = byId(id);
-      row.textContent = text;
-      if (date) {
-        const dateLine = document.createElement("span");
-        dateLine.className = "detail";
-        dateLine.textContent = date;
-        row.append(dateLine);
-      }
-    }
-
-    // Shows an upstream Observation's label and available recorded value in All results.
-    function resultLine(resource) {
-      var name = codeText(resource.code) || "Result";
-      var measurement = quantity(resource);
-      if (measurement) {
-        return name + ": " + measurement.value + (measurement.unit ? " " + measurement.unit : "");
-      }
-      if (resource.valueString) return name + ": " + resource.valueString;
-      return name;
-    }
-
-    // Reads Patient.name, preferring the official name and handling missing given or family names.
-    function formatName(patient) {
-      const names = Array.isArray(patient.name) ? patient.name.filter(Boolean) : [];
-      const ordered = [...names.filter((name) => name.use === "official"), ...names];
-      for (const name of ordered) {
-        const given = Array.isArray(name.given) ? name.given : [];
-        const text = name.text?.trim() || [...given, name.family].filter(Boolean).join(" ").trim();
-        if (text) return text;
-      }
-      return missing;
-    }
-
-    // Formats the calendar date from the FHIR field without shifting it to a different day.
-    function formatDate(value) {
-      if (!value) return "";
-      const date = value.split("T")[0];
-      const parsed = new Date(date);
-      if (!Number.isFinite(parsed.getTime())) return date;
-      const options = { year: "numeric", timeZone: "UTC" };
-      if (date.length >= 7) options.month = "short";
-      if (date.length === 10) options.day = "numeric";
-      return new Intl.DateTimeFormat("en", options).format(parsed);
-    }
-
-    // Reads a complete Patient.birthDate and shows the age in whole years after the birthday.
-    function formatAge(birthDate) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate || "")) return missing;
-      const [year, month, day] = birthDate.split("-").map(Number);
-      const today = new Date();
-      const birthday = month * 100 + day;
-      const todayMonthDay = (today.getMonth() + 1) * 100 + today.getDate();
-      const age = today.getFullYear() - year - Number(todayMonthDay < birthday);
-      return age >= 0 ? age + (age === 1 ? " year" : " years") : missing;
-    }
+    // Encodes the encryption key and SMART Health Link payload as URL-safe text.
     function base64url(value) {
       var bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
       var binary = "";
       bytes.forEach(function (byte) { binary += String.fromCharCode(byte); });
       return btoa(binary).replace(/=+$/g, "").replace(/\+/g, "-").replace(/\//g, "_");
     }
-
-    // Shows the student a plain-language message when the signed-in record cannot open.
-    function showError() {
-      var node = document.getElementById("error");
-      node.hidden = false;
-      node.textContent = "We couldn’t open your patient record. Please try signing in again.";
-    }
   </script>
 </body>
 </html>
+
