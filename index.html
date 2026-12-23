@@ -31,6 +31,7 @@
     #medications > li + li { border-top: 1px solid #dbe4eb; }
     .detail, .muted { color: #435869; }
     .detail { display: block; }
+    #shared-sections p { white-space: pre-wrap; }
     a { color: #075587; }
     a:focus-visible, button:focus-visible, textarea:focus-visible { outline: 2px solid #075587; outline-offset: 3px; }
     button, textarea { font: inherit; }
@@ -45,8 +46,13 @@
 <body>
   <main>
     <h1>My Medication Record</h1>
-    <p>Review your medications and allergies before discussing them with your healthcare team. Your entries do not change your prescriptions or official healthcare record.</p>
+    <p id="patient-intro">Review your medications and allergies before discussing them with your healthcare team. Your entries do not change your prescriptions or official healthcare record.</p>
     <p id="status" role="status">Connecting to your record…</p>
+    <div id="shared-record" hidden>
+      <p>Shared by the patient for medication reconciliation. Patient-reported information has not been clinically verified.</p>
+      <p id="shared-date"></p>
+      <div id="shared-sections"></div>
+    </div>
     <nav id="signed-out" class="card" aria-label="Sign-in options" hidden>
       <p><a href="./launch.html">Sign in with the SMART sandbox</a></p>
       <a href="./health.html">Health check</a>
@@ -109,10 +115,14 @@
 
     // FHIR Client JS completes authorization and attaches the access token to client requests.
     // The app reads only the patient selected by SMART and queries that patient's records.
-    FHIR.oauth2.ready().then(loadRecord, () => {
-      byId("signed-out").hidden = false;
-      byId("status").textContent = returning ? "Sign-in could not be completed. Please try again." : "";
-    });
+    if (location.hash.startsWith("#shlink:/")) {
+      openSharedRecord();
+    } else {
+      FHIR.oauth2.ready().then(loadRecord, () => {
+        byId("signed-out").hidden = false;
+        byId("status").textContent = returning ? "Sign-in could not be completed. Please try again." : "";
+      });
+    }
 
     byId("sign-out").addEventListener("click", () => sessionStorage.clear());
     byId("allergy-form").addEventListener("submit", saveReportedAllergy);
@@ -493,7 +503,10 @@
         label: "My Medication Record"
       };
       var shlink = "shlink:/" + base64url(JSON.stringify(payload));
-      var viewer = "https://viewer.tcpdev.org/shlink.html#" + shlink;
+      // Open this app in recipient mode, without passing OAuth callback parameters.
+      var viewer = new URL("index.html", location.href);
+      viewer.hash = shlink;
+      viewer = viewer.href;
 
       var box = document.getElementById("share-link");
       box.hidden = false;
@@ -515,6 +528,109 @@
       });
     }
 
+    // Opens the QR link directly in recipient mode. No SMART sign-in is needed to
+    // read an encrypted document that the patient has already chosen to share.
+    async function openSharedRecord() {
+      byId("patient-intro").hidden = true;
+      byId("status").textContent = "Opening shared medication record…";
+      try {
+        const encoded = location.hash.slice("#shlink:/".length);
+        const payload = JSON.parse(new TextDecoder().decode(decodeBase64url(encoded)));
+        const manifestUrl = new URL(payload.url);
+        const key = decodeBase64url(payload.key);
+        if (manifestUrl.origin !== "https://api.vaxx.link" ||
+            !manifestUrl.pathname.startsWith("/api/shl/") || key.length !== 32) {
+          throw new Error("Invalid medication record link");
+        }
+
+        // The SMART Health Link protocol uses a POST to obtain its file manifest.
+        // The encryption key stays in this browser and is never sent to the host.
+        const response = await fetch(manifestUrl, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ recipient: "Medication record viewer", embeddedLengthMax: 0 }),
+          credentials: "omit",
+          referrerPolicy: "no-referrer"
+        });
+        if (!response.ok) throw new Error("Manifest unavailable");
+        const manifest = await response.json();
+        const file = manifest.files?.find((item) =>
+          item.contentType?.split(";")[0].trim() === "application/fhir+json");
+        if (!file) throw new Error("Medication document missing");
+
+        let encrypted = file.embedded;
+        if (!encrypted) {
+          const fileUrl = new URL(file.location, manifestUrl);
+          if (fileUrl.protocol !== "https:") throw new Error("Invalid file URL");
+          const download = await fetch(fileUrl, { credentials: "omit", referrerPolicy: "no-referrer" });
+          if (!download.ok) throw new Error("Encrypted document unavailable");
+          encrypted = await download.text();
+        }
+
+        // JOSE verifies and decrypts the encrypted file using the key in the QR link.
+        const jose = await import("https://cdn.jsdelivr.net/npm/jose@4.15.5/+esm");
+        const decrypted = await jose.compactDecrypt(encrypted.trim(), key, {
+          keyManagementAlgorithms: ["dir"],
+          contentEncryptionAlgorithms: ["A256GCM"]
+        });
+        const bundle = JSON.parse(new TextDecoder().decode(decrypted.plaintext));
+        renderSharedDocument(bundle);
+        byId("status").textContent = "";
+        byId("shared-record").hidden = false;
+      } catch {
+        byId("status").textContent = "This shared medication record could not be opened. Check the link or ask the patient to create a new one.";
+      }
+    }
+
+    // Displays the Composition sections in document order, including patient notes,
+    // reported allergies and general notes. Text is rendered safely, without injecting HTML.
+    function renderSharedDocument(bundle) {
+      const composition = bundle.entry?.[0]?.resource;
+      if (bundle.resourceType !== "Bundle" || bundle.type !== "document" ||
+          composition?.resourceType !== "Composition" || !Array.isArray(composition.section)) {
+        throw new Error("Invalid medication document");
+      }
+      const container = byId("shared-sections");
+      container.replaceChildren();
+      const patient = bundle.entry.find((entry) =>
+        entry.fullUrl === composition.subject?.reference && entry.resource?.resourceType === "Patient")?.resource;
+      const identity = addText(container, "section", "");
+      identity.className = "card";
+      addText(identity, "h2", "Patient information");
+      const name = patient?.name?.find((item) => item.use === "official") || patient?.name?.[0];
+      addText(identity, "p", name?.text ||
+        [...(name?.given || []), name?.family].filter(Boolean).join(" ") || "Name not recorded");
+      addText(identity, "p", "Date of birth: " + (patient?.birthDate || "Not recorded"));
+      if (composition.date) byId("shared-date").textContent = "Shared on " + composition.date.split("T")[0];
+
+      for (const section of composition.section) {
+        const card = addText(container, "section", "");
+        card.className = "card";
+        addText(card, "h2", section.title || "Record section");
+        if (!section.text?.div) {
+          addText(card, "p", "No narrative available.");
+          continue;
+        }
+        const narrative = new DOMParser().parseFromString(section.text.div, "application/xhtml+xml");
+        if (narrative.querySelector("parsererror")) throw new Error("Invalid section narrative");
+        const paragraphs = narrative.getElementsByTagNameNS("http://www.w3.org/1999/xhtml", "p");
+        for (const paragraph of paragraphs) {
+          // Preserve line breaks in multiline notes and display the decoded text literally.
+          for (const lineBreak of Array.from(paragraph.getElementsByTagNameNS("http://www.w3.org/1999/xhtml", "br"))) {
+            lineBreak.replaceWith(narrative.createTextNode("\n"));
+          }
+          addText(card, "p", paragraph.textContent);
+        }
+      }
+    }
+
+    // Decodes the URL-safe SMART Health Link payload or encryption key to bytes.
+    function decodeBase64url(value) {
+      const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+      const padded = base64 + "=".repeat((4 - base64.length % 4) % 4);
+      return Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
+    }
+
     // Encodes the encryption key and SMART Health Link payload as URL-safe text.
     function base64url(value) {
       var bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
@@ -525,4 +641,3 @@
   </script>
 </body>
 </html>
-
