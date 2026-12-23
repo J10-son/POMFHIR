@@ -40,7 +40,7 @@ The app allows a patient to:
 
 The patient reviews and supplements the record. Formal medication reconciliation remains the responsibility of the healthcare team.
 
-**Changes from the starter app:** the starter displayed a general patient summary with conditions, immunizations, observations, allergies and medications. This version retains patient standalone authentication, narrows retrieval to medications and allergies, adds patient-entered notes and allergy reports, and replaces the International Patient Summary with a medication-focused FHIR document. The interface uses mobile-friendly cards.
+**Changes from the starter app:** The starter application displayed a general patient summary with conditions, immunizations, observations, allergies, and medications. This version retains the SMART patient standalone authorization workflow, narrows FHIR retrieval to patient demographics, medications, and allergies, and adds patient-entered medication notes and allergy reports. The original summary is replaced with a medication-focused FHIR document that incorporates newly constructed MedicationStatement and AllergyIntolerance resources alongside existing healthcare information. The redesigned interface uses mobile-friendly cards.
 
 ## Requirement 2: FHIR data retrieval and use
 
