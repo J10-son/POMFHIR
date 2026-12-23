@@ -144,17 +144,6 @@ sequenceDiagram
     Viewer->>Viewer: Decrypt locally and render document sections
     Viewer-->>Provider: Display prescriptions, allergies and patient notes
 ```
-
-## Testing and known limitations
-
-| Area | Verification |
-| --- | --- |
-| Application code | Local synthetic tests passed for medication and allergy retrieval, patient notes, allergy add/edit/remove and document generation. |
-| FHIR document | Local tests checked internal references and separation of original and patient-reported data. A full FHIR validator run remains outstanding. |
-| Encryption and QR | Local AES-GCM round-trip and mocked upload/QR checks passed. The previous QR code opened in the user's live test. |
-| Updated recipient view | Local synthetic tests passed for the new QR destination, embedded and downloaded manifest files, decryption, display of medication notes, patient allergies and multiline general notes, and opening without SMART OAuth. Live verification of the updated viewer remains outstanding. |
-| End-to-end demonstration | Sign in with a synthetic patient, enter fictional notes and allergies, generate a new QR code and scan it on another device. Confirm patient identity and all five clinical and patient-reported sections appear. |
-
 ## Files
 
 | File | Purpose |
